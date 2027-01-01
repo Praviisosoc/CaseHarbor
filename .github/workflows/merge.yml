@@ -1,0 +1,77 @@
+name: Merge verified changes
+on:
+  workflow_run:
+    workflows: [Portability]
+    types: [completed]
+  workflow_dispatch:
+  schedule:
+    - cron: '38 */6 * * *'
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+  actions: read
+concurrency: caseharbor-merge
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the exact pull request revision and squash it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import os, json, urllib.request
+          repo = os.environ['GITHUB_REPOSITORY']
+          def api(path, body=None):
+              url = 'https://api.github.com/repos/' + repo + '/' + path
+              req = urllib.request.Request(url, headers={
+                  'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                  'Accept': 'application/vnd.github+json'},
+                  data=json.dumps(body).encode() if body else None,
+                  method='PUT' if body else 'GET')
+              with urllib.request.urlopen(req, timeout=20) as res:
+                  return json.load(res)
+
+          for item in api('pulls?state=open&base=main&per_page=100'):
+              n = item['number']
+              path = 'pulls/' + str(n)
+              p = api(path)
+              head = p['head']
+              sha = head['sha']
+              if p['user']['login'] != 'Praviisosoc' or (head['repo'] or {}).get('full_name') != repo:
+                  continue
+              if not (head['ref'].startswith('codex/') or (n == 1 and sha == 'ea6e18d0da7022280ada54c97fffe8676d583d8c')):
+                  continue
+              print('Checking PR', n, sha, p['mergeable_state'])
+              if p['draft'] or p['state'] != 'open' or p['base']['ref'] != 'main' or p['mergeable_state'] != 'clean':
+                  continue
+              files = api(path + '/files?per_page=100')
+              if len(files) != p['changed_files'] or any(f.get(k, '').startswith('.github/') for f in files for k in ('filename','previous_filename')):
+                  continue
+              runs = api('actions/workflows/test.yml/runs?event=pull_request&head_sha=' + sha)['workflow_runs']
+              run = next((r for r in runs if any(x['number'] == n for x in r['pull_requests'])), None)
+              if not run or run['conclusion'] != 'success':
+                  continue
+              jobs = api('actions/runs/' + str(run['id']) + '/jobs?per_page=100')
+              expected = {'test (' + osname + '-latest)' for osname in ['ubuntu','windows','macos']}
+              if jobs['total_count'] != len(jobs['jobs']) or not expected.issubset({j['name'] for j in jobs['jobs']}):
+                  continue
+              if any(j['conclusion'] != 'success' for j in jobs['jobs']):
+                  continue
+              checks = api('commits/' + sha + '/check-runs?per_page=100')
+              if checks['total_count'] != len(checks['check_runs']) or any(c['conclusion'] != 'success' for c in checks['check_runs']):
+                  continue
+              status = api('commits/' + sha + '/status')
+              if status['total_count'] and status['state'] != 'success':
+                  continue
+              latest = api(path)
+              if latest['draft'] or latest['base']['ref'] != 'main' or latest['mergeable_state'] != 'clean' or latest['head']['sha'] != sha:
+                  continue
+              result = api(path + '/merge', {'sha': sha, 'merge_method': 'squash'})
+              if not result['merged']:
+                  raise RuntimeError(result['message'])
+              print('Merged', n, result['sha'])
+              break

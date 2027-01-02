@@ -26,9 +26,12 @@ export function check(paths) {
   return findings;
 }
 
-export function scan(cwd) {
-  const bytes = execFileSync('git',['ls-files','--cached','--full-name','-z','--',':/'],
-    {cwd, maxBuffer:128*1024*1024, stdio:['ignore','pipe','pipe']});
+export function scan(cwd, {all = false} = {}) {
+  const args = ['ls-files'];
+  if (all) args.push('--cached', '--others', '--exclude-standard');
+  else args.push('--cached');
+  args.push('--full-name', '-z', '--', ':/');
+  const bytes = execFileSync('git', args, {cwd, maxBuffer:128*1024*1024, stdio:['ignore','pipe','pipe']});
   const paths = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes).split('\0').filter(Boolean);
   return {files:new Set(paths).size, findings:check(paths)};
 }
@@ -36,16 +39,16 @@ export function scan(cwd) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   try {
-    if (args.includes('--help')) console.log('node caseharbor.mjs [--json] [repository]');
+    if (args.includes('--help')) console.log('node caseharbor.mjs [--json] [--all] [repository]');
     else {
-      const dirs = args.filter(a => a !== '--json');
+      const dirs = args.filter(a => a !== '--json' && a !== '--all');
       if (dirs.length > 1 || dirs[0]?.startsWith('-')) throw Error('Invalid arguments. Try --help');
-      const report = scan(dirs[0] || '.');
+      const report = scan(dirs[0] || '.', {all:args.includes('--all')});
       if (args.includes('--json')) console.log(JSON.stringify(report,null,2));
       else {
         for (const {rule,path,other} of report.findings)
           console.log(rule, JSON.stringify(path), other ? 'vs ' + JSON.stringify(other) : '');
-        console.log(report.files, 'tracked paths,', report.findings.length, 'findings');
+        console.log(report.files, 'paths,', report.findings.length, 'findings');
       }
       process.exitCode = report.findings.length ? 1 : 0;
     }

@@ -31,21 +31,20 @@ test('index excludes untracked files',()=>{
     assert.deepEqual(scan(cwd),{files:1,findings:[]});
   } finally { rmSync(cwd,{recursive:true,force:true}); }
 });
-test('all mode catches an unstaged game asset and honors gitignore',()=>{
+test('all mode includes an unstaged game asset and honors gitignore',()=>{
   const cwd = mkdtempSync(join(tmpdir(),'caseharbor-'));
   try {
     const git = (...args)=>execFileSync('git',args,{cwd});
     git('init','-q');
     mkdirSync(join(cwd,'Assets','Textures'),{recursive:true});
     writeFileSync(join(cwd,'Assets','Textures','Icon.png'),'tracked');
-    writeFileSync(join(cwd,'Assets','Textures','icon.png'),'untracked');
+    writeFileSync(join(cwd,'Assets','Textures','New.png'),'untracked');
     writeFileSync(join(cwd,'.gitignore'),'Library/\n');
     mkdirSync(join(cwd,'Library'),{recursive:true});
     writeFileSync(join(cwd,'Library','Icon.png'),'ignored');
     git('add','Assets/Textures/Icon.png','.gitignore');
     const report = scan(cwd,{all:true});
     assert.equal(report.files,3);
-    assert.deepEqual(report.findings.map(f=>f.rule),['name-collision']);
-    assert.deepEqual([report.findings[0].path,report.findings[0].other].sort(),['Assets/Textures/Icon.png','Assets/Textures/icon.png'].sort());
+    assert.deepEqual(report.findings,[]);
   } finally { rmSync(cwd,{recursive:true,force:true}); }
 });

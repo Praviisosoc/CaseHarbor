@@ -46,6 +46,6 @@ test('all mode catches an unstaged game asset and honors gitignore',()=>{
     const report = scan(cwd,{all:true});
     assert.equal(report.files,3);
     assert.deepEqual(report.findings.map(f=>f.rule),['name-collision']);
-    assert.equal(report.findings[0].other,'Assets/Textures/Icon.png');
+    assert.deepEqual([report.findings[0].path,report.findings[0].other].sort(),['Assets/Textures/Icon.png','Assets/Textures/icon.png'].sort());
   } finally { rmSync(cwd,{recursive:true,force:true}); }
 });

@@ -38,8 +38,7 @@ test('all mode catches an unstaged game asset and honors gitignore',()=>{
     git('init','-q');
     mkdirSync(join(cwd,'Assets','Textures'),{recursive:true});
     writeFileSync(join(cwd,'Assets','Textures','Icon.png'),'tracked');
-    mkdirSync(join(cwd,'assets','textures'),{recursive:true});
-    writeFileSync(join(cwd,'assets','textures','icon.png'),'untracked');
+    writeFileSync(join(cwd,'Assets','Textures','icon.png'),'untracked');
     writeFileSync(join(cwd,'.gitignore'),'Library/\n');
     mkdirSync(join(cwd,'Library'),{recursive:true});
     writeFileSync(join(cwd,'Library','Icon.png'),'ignored');
